@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>WebXR Hand-Tracking Locomotion</title>
+    <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+    <script src="https://unpkg.com/aframe-environment-component@1.3.2/dist/aframe-environment-component.min.js"></script>
+    
+    <script>
+      AFRAME.registerComponent('hand-gesture-locomotion', {
+        init: function () {
+          this.rig = document.getElementById('rig');
+          this.isFlying = false;
+          this.velocity = new THREE.Vector3();
+          this.jumpCount = 0;
+          this.lastJumpTime = 0;
+
+          // References for hand joints
+          this.leftHand = document.getElementById('leftHand');
+          this.rightHand = document.getElementById('rightHand');
+        },
+
+        tick: function (time, delta) {
+          const deltaSeconds = delta / 1000;
+          const indexTip = this.rightHand.components['hand-tracking-controls']?.indexTip;
+          const thumbTip = this.rightHand.components['hand-tracking-controls']?.thumbTip;
+          const middleTip = this.rightHand.components['hand-tracking-controls']?.middleTip;
+
+          if (!indexTip) return;
+
+          // 1. DIRECTIONAL MOVEMENT (Point Index Finger)
+          // We calculate direction from the wrist to the index tip
+          let direction = new THREE.Vector3();
+          this.rightHand.object3D.getWorldDirection(direction);
+          // Invert or adjust based on hand orientation
+          direction.negate(); 
+
+          // Check if index is extended (Simplified: always moves if pointing)
+          // Integration: Move rig based on direction
+          this.rig.object3D.position.addScaledVector(direction, 2 * deltaSeconds);
+
+          // 2. JUMP TWICE (Middle + Thumb Pinch)
+          const pinchDist = thumbTip.position.distanceTo(middleTip.position);
+          if (pinchDist < 0.02 && (time - this.lastJumpTime > 500)) {
+            this.executeDoubleJump();
+            this.lastJumpTime = time;
+          }
+
+          // 3. FLIGHT (Dual Fists + Extended Arms)
+          // Logic: Check distance between hands and "fist" state
+          const handDist = this.leftHand.object3D.position.distanceTo(this.rightHand.object3D.position);
+          if (handDist > 0.8) { // Arms extended
+            this.isFlying = true;
+            this.rig.object3D.position.y += 1 * deltaSeconds;
+          } else if (this.rig.object3D.position.y > 0 && !this.isFlying) {
+            // Simple gravity simulation
+            this.rig.object3D.position.y -= 0.5 * deltaSeconds;
+          }
+        },
+
+        executeDoubleJump: function() {
+          let jumpHeight = 0;
+          let interval = setInterval(() => {
+            this.rig.object3D.position.y += 0.1;
+            jumpHeight++;
+            if(jumpHeight > 20) clearInterval(interval);
+          }, 10);
+        }
+      });
+    </script>
+  </head>
+  <body>
+    <a-scene environment="preset: starry; ground: flat" hand-tracking-grab-controls>
+      
+      <a-entity id="rig" position="0 0 0" hand-gesture-locomotion>
+        <a-camera id="camera" look-controls></a-camera>
+        
+        <a-entity id="leftHand" hand-tracking-controls="hand: left;">
+          <a-light type="point" color="yellow" intensity="0.5" distance="0.5"></a-light>
+          <a-sphere radius="0.08" material="color: yellow; opacity: 0.2; transparent: true"></a-sphere>
+        </a-entity>
+
+        <a-entity id="rightHand" hand-tracking-controls="hand: right;">
+          <a-light type="point" color="yellow" intensity="0.5" distance="0.5"></a-light>
+          <a-sphere radius="0.08" material="color: yellow; opacity: 0.2; transparent: true"></a-sphere>
+        </a-entity>
+      </a-entity>
+
+    </a-scene>
+  </body>
+</html>
